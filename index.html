@@ -349,8 +349,12 @@
       grid-template-columns: 1fr 1fr 1fr;
     }
 
+    .segmented label { position: relative; }
+
     .segmented input {
       position: absolute;
+      width: 1px;
+      height: 1px;
       opacity: 0;
       pointer-events: none;
     }
@@ -384,6 +388,8 @@
       color: #ffe5ad;
     }
 
+    .segmented input:focus-visible + span { outline: 2px solid var(--focus); }
+
     .file-input {
       padding: 7px;
       line-height: 1.2;
@@ -396,45 +402,87 @@
       margin: 8px 0 0;
     }
 
-    @media (max-width: 860px) {
-      body {
-        height: auto;
-        min-height: 100dvh;
-        overflow: auto;
-      }
-
-      .app {
-        grid-template-columns: 1fr;
-        height: auto;
-      }
-
-      aside {
-        border-right: 0;
-        border-bottom: 1px solid var(--line);
-        max-height: 52vh;
-      }
-
-      header {
-        align-items: flex-start;
-        flex-direction: column;
-      }
+    .settings-panel {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      min-height: 0;
+      min-width: 0;
+      background: var(--panel);
     }
+    .settings-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line);
+    }
+    .settings-toolbar strong { margin-right: auto; font-size: 14px; white-space: nowrap; }
+    .settings-toolbar button { font-size: 13px; white-space: nowrap; }
+    #expandSettings { display: none; }
+    aside { scrollbar-color: var(--accent) #222; scrollbar-width: thin; overscroll-behavior-y: contain; }
+    .settings-footer { background: #211d18; }
+    .scroll-track { height: 3px; background: #393024; }
+    .scroll-track span { display: block; height: 100%; width: 0; background: var(--accent); }
+    #scrollSettings { width: 100%; height: 44px; border: 0; border-radius: 0; font-size: 13px; color: #f0ce8a; }
+    button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    .tutorial {
+      width: min(440px, calc(100vw - 28px));
+      max-height: calc(100dvh - 28px);
+      overflow: auto;
+      padding: 24px;
+      border: 1px solid #6b5532;
+      border-radius: 18px;
+      color: var(--text);
+      background: #1c1915;
+      box-shadow: 0 24px 80px #0009;
+    }
+    .tutorial::backdrop { background: #000b; }
+    .tutorial-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .tutorial-step { color: #f0ce8a; font-size: 13px; }
+    .tutorial h2 { font-size: 23px; margin: 22px 0 12px; }
+    .tutorial p { font-size: 15px; line-height: 1.8; color: #d3cdc3; }
+    .tutorial-map { display: grid; gap: 8px; margin: 20px 0; }
+    .tutorial-map span { border: 1px solid #50432f; border-radius: 8px; padding: 12px; font-size: 14px; }
+    .tutorial-map span[data-active="true"] { border-color: var(--accent); background: #3a2d1a; color: #ffe2a5; }
+    .tutorial-actions { display: flex; gap: 10px; margin-top: 22px; }
+    .tutorial button { min-height: 44px; height: auto; }
+    #tutorialNext { flex: 1; background: var(--accent); color: #211809; font-weight: 700; }
+    #tutorialBack:disabled { opacity: .35; cursor: default; }
+    @media (max-width: 860px) {
+      html { overflow: hidden; }
+      body { height: 100vh; height: 100dvh; overflow: hidden; }
+      .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 56fr) minmax(0, 44fr); height: 100%; }
+      aside { border-right: 0; padding: 14px; max-height: none; min-width: 0; }
+      #expandSettings { display: block; }
+      .settings-toolbar { padding: 6px 12px; }
+      .settings-toolbar button { min-height: 44px; }
+      .settings-panel { border-bottom: 1px solid #685333; }
+      .settings-expanded .app { grid-template-rows: minmax(0, 1fr); }
+      .settings-expanded main { display: none; }
+      .settings-expanded .settings-footer { padding-bottom: env(safe-area-inset-bottom); }
+      header { padding: 8px 12px; flex-direction: column; align-items: stretch; gap: 6px; }
+      h1 { font-size: 14px; }
+      .header-actions { gap: 6px; flex-wrap: wrap; }
+      .header-actions button { flex: 1; min-width: 0; min-height: 44px; padding: 0 6px; font-size: 13px; white-space: nowrap; }
+      .download-status:empty { display: none; }
+      .download-status:not(:empty) { flex-basis: 100%; text-align: left; }
+      .canvas-shell { padding: 8px 12px max(8px, env(safe-area-inset-bottom)); overflow: hidden; min-width: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+      canvas { width: 100%; height: 100%; min-height: 0; min-width: 0; max-width: 100%; max-height: 100%; aspect-ratio: auto; object-fit: contain; border: 0; }
+      input[type="text"], select, textarea { font-size: 16px; }
+      .export-preview { inset: auto 12px max(12px, env(safe-area-inset-bottom)); width: auto; max-height: calc(100dvh - 24px); overflow: auto; }
+    }
+
   </style>
 </head>
 <body>
   <div class="app">
-    <aside>
-      <section class="section preset-section">
-        <p class="section-title">保存预设</p>
-        <label>预设名称<input id="presetName" type="text" maxlength="60" placeholder="例如：蓝色环形排版" /></label>
-        <label>已保存的预设<select id="presetSelect"><option value="">选择预设</option></select></label>
-        <div class="preset-actions">
-          <button id="savePreset" type="button">保存</button>
-          <button id="loadPreset" type="button">加载</button>
-          <button id="deletePreset" type="button">删除</button>
-        </div>
-        <p class="field-hint" id="presetStatus" aria-live="polite">预设保存在当前浏览器，包含文字、参数、图片和上传字体。</p>
-      </section>
+    <div class="settings-panel">
+      <div class="settings-toolbar">
+        <strong>编辑设置</strong>
+        <button id="openTutorial" type="button">使用教程</button>
+        <button id="expandSettings" type="button" aria-expanded="false" aria-controls="settingsScroll">展开设置</button>
+      </div>
+    <aside id="settingsScroll" aria-label="文字与排版设置" tabindex="0">
       <section class="section">
         <p class="section-title">鍐呭</p>
         <label>
@@ -765,6 +813,17 @@
         <p class="hint">鍥剧墖杞粨妯″紡浼氳鍙栧浘鐗囨槑鏆楄竟缂橈紝閫傚悎榛戠櫧鍓奖銆侀€忔槑 PNG 鎴栧姣斿己鐨勫舰鐘躲€?/p>
       </section>
 
+      <section class="section preset-section">
+        <p class="section-title">保存预设</p>
+        <label>预设名称<input id="presetName" type="text" maxlength="60" placeholder="例如：蓝色环形排版" /></label>
+        <label>已保存的预设<select id="presetSelect"><option value="">选择预设</option></select></label>
+        <div class="preset-actions">
+          <button id="savePreset" type="button">保存</button>
+          <button id="loadPreset" type="button">加载</button>
+          <button id="deletePreset" type="button">删除</button>
+        </div>
+        <p class="field-hint" id="presetStatus" aria-live="polite">预设保存在当前浏览器，包含文字、参数、图片和上传字体。</p>
+      </section>
       <section class="section credits">
         <p><strong>制作者</strong> @shiemezz</p>
         <p>Copyright © 2026 shiemezz. 页面代码与界面设计保留作者署名。</p>
@@ -772,6 +831,11 @@
         <p>本工具使用的网络字体遵循其各自开源或免费商用授权条款；导出作品中的字体使用范围请以字体原始授权为准。</p>
       </section>
     </aside>
+      <div class="settings-footer">
+        <div class="scroll-track" aria-hidden="true"><span id="scrollProgress"></span></div>
+        <button id="scrollSettings" type="button" aria-controls="settingsScroll">向上滑动，查看下方设置 ↓</button>
+      </div>
+    </div>
 
     <main>
       <header>
@@ -800,6 +864,26 @@
       </div>
     </main>
   </div>
+
+  <dialog id="tutorial" class="tutorial" aria-labelledby="tutorialTitle" aria-describedby="tutorialText">
+    <div class="tutorial-top">
+      <span id="tutorialStep" class="tutorial-step">首次使用 · 1 / 4</span>
+      <button id="tutorialSkip" type="button">跳过教程</button>
+    </div>
+    <div aria-live="polite" aria-atomic="true">
+      <h2 id="tutorialTitle"></h2>
+      <p id="tutorialText"></p>
+    </div>
+    <div class="tutorial-map" aria-hidden="true">
+      <span>① 输入文字，选择效果</span>
+      <span>② 向上滑动，调整更多设置</span>
+      <span>③ 查看预览，保存图片</span>
+    </div>
+    <div class="tutorial-actions">
+      <button id="tutorialBack" type="button">上一步</button>
+      <button id="tutorialNext" type="button">下一步</button>
+    </div>
+  </dialog>
 
   <script>
     const canvas = document.getElementById("canvas");
@@ -840,7 +924,7 @@
 
     function repairLabels() {
       document.title = "文字排版效果生成器";
-      const sectionTitles = document.querySelectorAll(".section-title");
+      const sectionTitles = document.querySelectorAll("aside .section:not(.preset-section) .section-title");
       ["内容", "样式", "排版滑杆", "画布"].forEach((text, index) => {
         if (sectionTitles[index]) sectionTitles[index].textContent = text;
       });
@@ -3070,9 +3154,88 @@
       }
     }
 
+    const settingsScroll = document.getElementById("settingsScroll");
+    const scrollSettings = document.getElementById("scrollSettings");
+    const expandSettings = document.getElementById("expandSettings");
+    const mobileLayout = window.matchMedia("(max-width: 860px)");
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    function updateScrollHint() {
+      const distance = settingsScroll.scrollHeight - settingsScroll.clientHeight;
+      const atBottom = distance <= 1 || settingsScroll.scrollTop >= distance - 2;
+      document.getElementById("scrollProgress").style.width = `${distance > 0 ? Math.min(100, settingsScroll.scrollTop / distance * 100) : 100}%`;
+      scrollSettings.textContent = atBottom ? "已到设置底部 · 点击返回顶部 ↑"
+        : mobileLayout.matches ? "向上滑动，查看下方设置 ↓" : "下方还有设置 · 点击继续查看 ↓";
+    }
+    scrollSettings.addEventListener("click", () => {
+      const atBottom = settingsScroll.scrollTop + settingsScroll.clientHeight >= settingsScroll.scrollHeight - 2;
+      settingsScroll.scrollTo({ top: atBottom ? 0 : settingsScroll.scrollTop + settingsScroll.clientHeight * .75,
+        behavior: reducedMotion.matches ? "instant" : "smooth" });
+    });
+    expandSettings.addEventListener("click", () => {
+      const expanded = document.body.classList.toggle("settings-expanded");
+      expandSettings.setAttribute("aria-expanded", String(expanded));
+      expandSettings.textContent = expanded ? "返回预览" : "展开设置";
+    });
+    settingsScroll.addEventListener("scroll", updateScrollHint, { passive: true });
+    const settingsResize = new ResizeObserver(updateScrollHint);
+    settingsResize.observe(settingsScroll);
+    settingsScroll.querySelectorAll(".section").forEach(section => settingsResize.observe(section));
+    mobileLayout.addEventListener("change", () => {
+      document.body.classList.remove("settings-expanded");
+      expandSettings.setAttribute("aria-expanded", "false");
+      expandSettings.textContent = "展开设置";
+      updateScrollHint();
+    });
+
+    const tutorial = document.getElementById("tutorial");
+    const tutorialKey = "text-layout-tutorial-v1";
+    let tutorialStep = 0;
+    function showTutorialStep() {
+      const steps = [
+        ["先认识一下操作区域", mobileLayout.matches
+          ? "上方编辑文字和效果，下方查看图片预览。设置区域可以单独滑动，顶部的「展开设置」可以让设置占满屏幕。"
+          : "左侧编辑文字和效果，右侧查看图片预览。修改设置后，预览会自动更新。"],
+        ["输入文字，选择效果", "在「文字」框中输入你的内容，再选择「效果模式」。可以尝试漂浮文字、文字雨或环形排版。"],
+        ["下方还有更多设置", mobileLayout.matches
+          ? "把手指放在上方设置区域，向上滑动，就能看到下面的字体、颜色和排版滑杆。也可以点击底部的金色提示继续查看。展开设置后，点击「返回预览」查看图片。"
+          : "向下滚动左侧设置，调整字体、颜色、字号和画布。底部的金色提示也可以点击，进度条显示你查看到了哪里。"],
+        ["保存你的作品", "满意后点击「下载 PNG」保存图片。手机上也可以长按生成的图片保存。想保留文字和参数，可以在设置下方「保存预设」。顶部的「使用教程」随时可以重新打开。"]
+      ];
+      document.getElementById("tutorialStep").textContent = `使用教程 · ${tutorialStep + 1} / ${steps.length}`;
+      document.getElementById("tutorialTitle").textContent = steps[tutorialStep][0];
+      document.getElementById("tutorialText").textContent = steps[tutorialStep][1];
+      document.getElementById("tutorialBack").disabled = tutorialStep === 0;
+      document.getElementById("tutorialNext").textContent = tutorialStep === steps.length - 1 ? "开始使用" : "下一步";
+      tutorial.querySelectorAll(".tutorial-map span").forEach((item, index) => {
+        item.dataset.active = String(index === Math.max(0, tutorialStep - 1));
+      });
+    }
+    function openTutorial() {
+      tutorialStep = 0;
+      showTutorialStep();
+      tutorial.showModal();
+      document.getElementById("tutorialNext").focus();
+    }
+    document.getElementById("openTutorial").addEventListener("click", openTutorial);
+    document.getElementById("tutorialSkip").addEventListener("click", () => tutorial.close());
+    document.getElementById("tutorialBack").addEventListener("click", () => {
+      tutorialStep--;
+      showTutorialStep();
+    });
+    document.getElementById("tutorialNext").addEventListener("click", () => {
+      if (tutorialStep === 3) { tutorial.close(); return; }
+      tutorialStep++;
+      showTutorialStep();
+    });
+    tutorial.addEventListener("close", () => {
+      localStorage.setItem(tutorialKey, "seen");
+      document.getElementById("openTutorial").focus({ preventScroll: true });
+    });
+
     repairLabels();
     wireEvents();
     draw();
+    if (localStorage.getItem(tutorialKey) !== "seen") requestAnimationFrame(openTutorial);
     ensureActiveFontLoaded();
     if (document.fonts && document.fonts.addEventListener) {
       document.fonts.addEventListener("loadingdone", () => draw());
