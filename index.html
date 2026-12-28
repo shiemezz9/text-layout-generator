@@ -402,6 +402,12 @@
       margin: 8px 0 0;
     }
 
+    #alignBar {display:flex;gap:4px;align-items:center;margin:10px 0}
+    #alignBar::before {content:"文字对齐";font-size:13px;margin-right:auto}
+    #alignBar button {width:42px;height:40px;padding:0;display:grid;place-items:center}
+    #alignBar button[aria-pressed="true"] {background:#534024;border-color:var(--accent)}
+    #alignBar svg {width:20px;height:20px}
+    #alignBar.vertical svg {transform:rotate(90deg)}
     .settings-panel {
       display: grid;
       grid-template-rows: auto minmax(0, 1fr) auto;
@@ -507,7 +513,12 @@
             <option value="zipper">13. 拉链文字</option>
           </select>
         </label>
+        <div id="alignBar" role="group" aria-label="文字对齐">
+          <input id="textAlignMode" type="hidden" value="auto">
+        </div>
         <div id="arrangementSettings" hidden>
+          <label id="faultSizeRandomWrap"><span class="control-head"><span>随机字号幅度</span><span class="value" id="faultSizeRandomValue"></span></span><input type="range" id="faultSizeRandom" min="0" max="80" value="0"></label>
+          <label id="faultBlurWrap"><span class="control-head"><span>随机模糊上限</span><span class="value" id="faultBlurValue"></span></span><input type="range" id="faultBlur" min="0" max="20" step=".5" value="0"></label>
           <label id="layoutSizeWrap"><span class="control-head"><span>文字大小</span><span class="value" id="layoutSizeValue"></span></span><input id="layoutSize" type="range" min="14" max="140" value="60" /></label>
           <label id="pointCountWrap"><span class="control-head"><span>位置数量</span><span class="value" id="pointCountValue"></span></span><input id="pointCount" type="range" min="1" max="8" value="2" /></label>
           <label id="pointRadiusWrap"><span class="control-head"><span>影响范围</span><span class="value" id="pointRadiusValue"></span></span><input id="pointRadius" type="range" min="5" max="45" value="18" /></label>
@@ -931,6 +942,7 @@
     const ctx = canvas.getContext("2d");
     const controls = {};
     const ids = [
+      "textAlignMode", "faultSizeRandom", "faultBlur",
       "layoutSize", "pointCount", "pointRadius", "scatterPower", "faultCount", "faultShift", "zipStart", "zipOpen", "faultScope", "stonePoints", "scatterPoints",
       "waveCycles", "waveAmp", "waveAngle", "waveSize", "waveGap", "waveOffset",
       "textInput", "mode", "bgColor", "fontColor", "fontFamily", "fontUpload", "count",
@@ -1088,6 +1100,7 @@
     }
 
     const valueLabels = {
+      faultSizeRandom: "%", faultBlur: " px",
       layoutSize: " px",
       pointCount: " 个",
       pointRadius: "%",
@@ -1283,6 +1296,8 @@
       clearUploadedFont();
       clearUploadedImage();
       controls.waveOffset.value = controls.waveOffset.defaultValue;
+      controls.textAlignMode.value = "auto";
+      controls.faultBlur.value = controls.faultSizeRandom.value = "0";
       Object.entries(preset.controls).forEach(([id, value]) => {
         if (id === "fontFamily") return;
         const control = controls[id];
@@ -1445,6 +1460,7 @@
     }
 
     function selectedImageAlign() {
+      if (controls.textAlignMode.value !== "auto") return controls.textAlignMode.value;
       return document.querySelector("input[name='imageAlign']:checked").value;
     }
 
@@ -2073,7 +2089,7 @@
           const minStart = visibleTop + renderSize * 0.55;
           const maxStart = visibleBottom - renderSize * 0.55 - columnHeight;
           const centeredStart = axisY - columnHeight / 2 + centerJitter;
-          const yStart = minStart > maxStart ? minStart : clamp(centeredStart, minStart, maxStart);
+        const yStart = alignedStart(minStart,maxStart,minStart > maxStart ? minStart : clamp(centeredStart,minStart,maxStart));
           const slightAngle = randomBetween(rng, -0.025, 0.025);
           const depthScale = randomBetween(rng, 0.78, 1.08);
 
@@ -2102,7 +2118,7 @@
         const minStart = visibleTop + size * 0.55;
         const maxStart = visibleBottom - size * 0.55 - columnHeight;
         const centeredStart = axisY - columnHeight / 2 + centerJitter;
-        const yStart = minStart > maxStart ? canvas.height / 2 - columnHeight / 2 : clamp(centeredStart, minStart, maxStart);
+        const yStart = alignedStart(minStart,maxStart,minStart > maxStart ? canvas.height/2-columnHeight/2 : clamp(centeredStart,minStart,maxStart));
         const slightAngle = randomBetween(rng, -0.035, 0.035);
         const depthScale = randomBetween(rng, 0.78, 1.08);
 
@@ -2182,7 +2198,7 @@
           const minStart = visibleLeft + renderSize * 0.55;
           const maxStart = visibleRight - renderSize * 0.55 - rowWidth;
           const centeredStart = centerX - rowWidth / 2 + centerJitter;
-          const xStart = minStart > maxStart ? minStart : clamp(centeredStart, minStart, maxStart);
+        const xStart = alignedStart(minStart,maxStart,minStart > maxStart ? minStart : clamp(centeredStart,minStart,maxStart));
           const slightAngle = randomBetween(rng, -0.025, 0.025);
           const depthScale = randomBetween(rng, 0.78, 1.08);
 
@@ -2212,7 +2228,7 @@
         const rowWidth = (rowLetters - 1) * charGap;
         const centerJitter = randomBetween(rng, -1, 1) * availableWidth * 0.08;
         const centeredStart = centerX - rowWidth / 2 + centerJitter;
-        const xStart = clamp(centeredStart, visibleLeft, Math.max(visibleLeft, visibleRight - rowWidth));
+        const xStart = alignedStart(visibleLeft+size/2,visibleRight-rowWidth-size/2,clamp(centeredStart,visibleLeft,Math.max(visibleLeft,visibleRight-rowWidth)));
         const slightAngle = randomBetween(rng, -0.035, 0.035);
         const depthScale = randomBetween(rng, 0.78, 1.08);
 
@@ -2283,7 +2299,7 @@
         const measured = measureLine(line);
         const maxWidth = canvas.width - pad * 2;
         const scale = measured > maxWidth ? maxWidth / measured : 1;
-        const x0 = canvas.width / 2 - (measured * scale) / 2;
+        const x0 = alignedStart(pad,canvas.width-pad-measured*scale,(canvas.width-measured*scale)/2);
         bctx.save();
         bctx.translate(x0, y);
         bctx.scale(scale, scale);
@@ -2891,7 +2907,7 @@
       dst.clearRect(0,0,width,height);
       for (const side of [-1, 1]) {
         dst.save();
-        dst.translate(side * shift * dx, side * shift * dy);
+        dst.translate(side * Math.round(shift * dx), side * Math.round(shift * dy));
         dst.beginPath();
         dst.moveTo(x-reach*dx, y-reach*dy);
         dst.lineTo(x+reach*dx, y+reach*dy);
@@ -2908,7 +2924,9 @@
       const individual = controls.faultScope.value === "glyph";
       const count = num("faultCount");
       const shift = Math.min(num("faultShift") * outputScale, size * (individual ? .22 : .8)) / 2;
-      const side = Math.ceil(size * 2 + count * shift * 2);
+      const maxBlur = num("faultBlur") * outputScale;
+      const side = 2 * Math.ceil(size * 1.4 + count * shift + maxBlur * 3);
+      const styleRng = mulberry32(num("seed") + 9401);
       const layer = document.createElement("canvas"), scratch = document.createElement("canvas");
       scratch.width = layer.width = individual ? side : canvas.width;
       scratch.height = layer.height = individual ? side : canvas.height;
@@ -2916,23 +2934,93 @@
       ink.font = `${activeFontWeight()} ${size}px ${fontStack()}`;
       ink.textBaseline = "middle"; ink.textAlign = "center";
       for (const item of items) {
+        const glyphSize = size * (1 + (styleRng() - .5) * num("faultSizeRandom") / 100);
+        ink.font = `${activeFontWeight()} ${glyphSize}px ${fontStack()}`;
+        ink.filter = maxBlur ? `blur(${styleRng()*maxBlur}px)` : "none";
         ink.fillStyle = textColor(item.row);
         if (individual) ink.clearRect(0,0,side,side);
         ink.fillText(item.char, individual ? side/2 : item.x, individual ? side/2 : item.y);
         if (individual) {
           for (let k=0; k<count; k++) splitInk(layer,scratch,side/2 + (rng()-.5)*size*.46,
             side/2 + (rng()-.5)*size*.46,rng()*Math.PI,shift);
-          ctx.drawImage(layer,item.x-side/2,item.y-side/2);
+          ctx.drawImage(layer,Math.round(item.x-side/2),Math.round(item.y-side/2));
         }
       }
       if (!individual) {
+        const direction = rng() < .5 ? -1 : 1;
         for (let k=0; k<count; k++) {
           const x = bounds.x + bounds.w * (k + .15 + rng()*.7)/count;
           const y = bounds.y + bounds.h * (.2 + rng()*.6);
-          splitInk(layer,scratch,x,y,(.18+.64*rng())*Math.PI,shift);
+          const angle = (.24+.52*rng())*Math.PI;
+          // 两种方向分配同样的位移总量，奇数条切线也不会累积倾斜。
+          const groupSize = k%2 ? Math.floor(count/2) : Math.ceil(count/2);
+          const budget = Math.round(shift * Math.max(1,Math.floor(count/2)));
+          const index = Math.floor(k/2);
+          const stepY = Math.round((index+1)*budget/groupSize)-Math.round(index*budget/groupSize);
+          splitInk(layer,scratch,x,y,angle,direction*(k%2?-1:1)*stepY/Math.sin(angle));
         }
         ctx.drawImage(layer,0,0);
       }
+    }
+
+    const alignBar=document.getElementById("alignBar");
+    for(const [value,x] of [["left",3],["center",6],["right",9]]) {
+      const b=document.createElement("button");
+      b.type="button"; b.dataset.value=value;
+      b.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18 M${x} 9h12 M3 14h18 M${x} 19h12" fill="none" stroke="currentColor" stroke-width="2"/></svg>`;
+      b.onclick=()=>{controls.textAlignMode.value=value;queueDraw();};
+      alignBar.append(b);
+    }
+    function alignedStart(low,high,original) {
+      if(high<low) return original;
+      switch(controls.textAlignMode.value){
+        case "left":return low;
+        case "right":return high;
+        case "center":return (low+high)/2;
+        default:return original;
+      }
+    }
+    function updateAlignBar(vertical) {
+      alignBar.classList.toggle("vertical",vertical);
+      for(const b of alignBar.querySelectorAll("button")) {
+        const v=b.dataset.value;
+        b.title=v==="center"?"居中":v==="left"?(vertical?"上对齐":"左对齐"):(vertical?"下对齐":"右对齐");
+        b.setAttribute("aria-label",b.title);
+        b.setAttribute("aria-pressed",String(v===controls.textAlignMode.value));
+      }
+    }
+    function separateStoneRows(items,size) {
+      ctx.save(); ctx.textAlign="center"; ctx.textBaseline="middle";
+      ctx.font=`${activeFontWeight()} ${size}px ${fontStack()}`;
+      const bins=new Map(), gap=size*.12+outputScale;
+      let previousRow=-1, previousRight=-Infinity;
+      let top=Infinity,bottom=-Infinity,left=Infinity,right=-Infinity;
+      for(const item of items) {
+        const m=ctx.measureText(item.char);
+        const w=Math.max(m.actualBoundingBoxLeft,m.actualBoundingBoxRight,size*.22);
+        const h=Math.max(m.actualBoundingBoxAscent,m.actualBoundingBoxDescent,size*.35);
+        const cos=Math.abs(Math.cos(item.angle)),sin=Math.abs(Math.sin(item.angle));
+        const rx=w*cos+h*sin,ry=w*sin+h*cos;
+        if(item.row!==previousRow){previousRight=-Infinity;previousRow=item.row;}
+        item.x=Math.max(item.x,previousRight+gap+rx);previousRight=item.x+rx;
+        const first=Math.floor((item.x-rx-gap)/size),last=Math.floor((item.x+rx+gap)/size);
+        for(let b=first;b<=last;b++){
+          for(const box of bins.get(b)||[]){
+            if(box.row!==item.row && box.right+gap>item.x-rx && box.left-gap<item.x+rx)
+              item.y=Math.max(item.y,box.bottom+gap+ry);
+          }
+        }
+        const box={row:item.row,left:item.x-rx,right:item.x+rx,bottom:item.y+ry};
+        for(let b=first;b<=last;b++){if(!bins.has(b))bins.set(b,[]);bins.get(b).push(box);}
+        top=Math.min(top,item.y-ry);bottom=Math.max(bottom,box.bottom);
+        left=Math.min(left,box.left);right=Math.max(right,box.right);
+      }
+      ctx.restore();
+      const fit=Math.min(1,.96*canvas.height/(bottom-top),.96*canvas.width/(right-left));
+      const dx=clamp(0,canvas.width*.02-left*fit,canvas.width*.98-right*fit);
+      const dy=clamp(0,canvas.height*.02-top*fit,canvas.height*.98-bottom*fit);
+      for(const item of items){item.x=item.x*fit+dx;item.y=item.y*fit+dy;}
+      return size*fit;
     }
 
     function drawArrangement(mode, rng) {
@@ -2941,26 +3029,31 @@
       const longest = rows.reduce((max,row)=>Math.max(max,row.length),0);
       if (!longest) return;
       const zipper = mode === "zipper";
-      const size = Math.min(num("layoutSize") * outputScale, canvas.width * .82 / ((zipper ? 1.55 : 1.12)*longest),
+      const step = zipper || mode==="stones" ? 1.65 : 1.12;
+      let size = Math.min(num("layoutSize") * outputScale, canvas.width * .82 / (step*longest),
         canvas.height * (zipper ? .64 : .72) / (rows.length * 1.6));
-      const advance = size * (zipper ? 1.55 : 1.12);
+      const advance = size * step;
       const rowHeight = zipper ? canvas.height * .8 / rows.length : size * 1.6;
       const bounds = {w:longest*advance,h:(rows.length-1)*rowHeight+size};
       bounds.x = (canvas.width-bounds.w)/2; bounds.y = (canvas.height-bounds.h)/2;
+      bounds.x = alignedStart(canvas.width*.09,canvas.width*.91-bounds.w,bounds.x);
       const points = ["stones","scatter"].includes(mode) ? arrangementPoints(mode,bounds) : [];
       const radius = Math.min(canvas.width,canvas.height) * num("pointRadius") / 100;
       const force = Math.min(canvas.width,canvas.height) * num("scatterPower") / 100;
       const items = [];
       rows.forEach((chars,row) => {
         const line = chars.map((char,index) => {
-          const baseX = canvas.width/2 + (index - (chars.length-1)/2)*advance;
+          const baseX = alignedStart(canvas.width*.09,canvas.width*.91-chars.length*advance,
+            (canvas.width-chars.length*advance)/2)+(index+.5)*advance;
           const baseY = canvas.height/2 + (row - (rows.length-1)/2)*rowHeight;
           let x=baseX, y=baseY, angle=0;
           for (const p of points) {
             const dx=baseX-p.x, dy=baseY-p.y;
             if (mode === "stones") {
               const bump=(dy<0?-1:1)*Math.max(0,radius-Math.abs(dy))*Math.exp(-2*dx*dx/(radius*radius));
-              y+=bump; angle-=4*dx*bump/(radius*radius);
+              if (Math.abs(bump)>Math.abs(y-baseY)) {
+                y=baseY+bump; angle=-4*dx*bump/(radius*radius);
+              }
             } else {
               const weight=Math.max(0,1-Math.hypot(dx,dy)/radius);
               const direction=Math.atan2(dy,dx)+(rng()-.5)*Math.PI*1.5;
@@ -2990,6 +3083,7 @@
         }
       });
       if (mode==="fracture") {drawFracture(items,size,bounds,rng); return;}
+      if (mode==="stones") size = separateStoneRows(items,size);
       for(const item of items) {
         if(zipper && controls.axisBox.checked && item.char.trim() && rng()*100<num("axisBoxChance"))
           drawBoxedText(item.char,item.x,item.y,size,item.angle,1,item.row);
@@ -3033,7 +3127,7 @@
         const start = row * num("waveOffset") / (100 * num("waveCycles"));
         const lengths = start === 0 ? baseLengths : measureWave(start);
         const rowSpan = longest / lengths[samples];
-        let distance = (longest - length) / 2;
+        let distance = alignedStart(0, longest-length, (longest-length)/2);
         let i = 1;
         chars.forEach((char, j) => {
           const target = (distance + widths[j] / 2) / rowSpan;
@@ -3051,7 +3145,7 @@
       });
       const fit = Math.min(1, canvas.width * .94 / (right - left), canvas.height * .94 / (bottom - top));
       for (const {char, px, py, angle, row} of items) {
-        drawText(char, canvas.width / 2 + (px - (left + right) / 2) * fit,
+        drawText(char, alignedStart(canvas.width*.03,canvas.width*.97-(right-left)*fit,(canvas.width-(right-left)*fit)/2) + (px-left)*fit,
           canvas.height / 2 + (py - (top + bottom) / 2) * fit, size * fit, angle, 1, 0, row);
       }
     }
@@ -3170,6 +3264,32 @@
       });
     }
 
+    function placeComposition(vertical,transparent) {
+      const w=canvas.width,h=canvas.height;
+      const pixels=ctx.getImageData(0,0,w,h);
+      let low=vertical?h:w,high=-1;
+      for(let y=0;y<h;y++) {
+        for(let x=0;x<w;x++) {
+          if(pixels.data[(y*w+x)*4+3]<2) continue;
+          const p=vertical?y:x;
+          low=Math.min(low,p); high=Math.max(high,p);
+        }
+      }
+      if(high<low){clearCanvas(transparent);return;}
+      const length=vertical?h:w, spare=length-(high-low+1);
+      const margin=Math.min(length*.03,spare/2);
+      const delta=Math.round(alignedStart(margin,spare-margin,low)-low);
+      const dx=vertical?0:delta,dy=vertical?delta:0;
+      ctx.clearRect(0,0,w,h);
+      ctx.putImageData(pixels,dx,dy);
+      if(!transparent){
+        ctx.save();ctx.globalCompositeOperation="destination-over";
+        ctx.fillStyle=controls.bgColor.value;ctx.fillRect(0,0,w,h);ctx.restore();
+      }
+      for(const item of htmlItems){item.x+=dx;item.y+=dy;}
+      for(const line of htmlLines)for(const p of line.points){p.x+=dx;p.y+=dy;}
+    }
+
     function render(transparent = false, guides = true) {
       renderGuides = guides;
       renderTransparent = transparent;
@@ -3187,6 +3307,12 @@
       const isImageMode = mode === "image" || mode === "imageFill";
       const isSoftEffectMode = mode === "tearBlur" || mode === "depthFloat";
       const lineBreakActive = isImageMode && controls.imageLineBreaks.checked;
+      const vertical = mode==="rain" || (mode==="axis" && selectedAxis()==="vertical")
+        || (mode==="imageFill" && selectedFillDirection()==="vertical");
+      updateAlignBar(vertical);
+      const placeBlock = controls.textAlignMode.value!=="auto" &&
+        (["axis","depthFloat","circle"].includes(mode) || (isImageMode && (!lineBreakActive || !uploadedImage)));
+      if(placeBlock){clearCanvas(true);renderGuides=false;}
       const showControl = (id, visible) => {
         const el = document.getElementById(id);
         if (el) el.style.display = visible ? "grid" : "none";
@@ -3211,7 +3337,7 @@
       document.getElementById("floatDirectionWrap").style.display = mode === "depthFloat" ? "grid" : "none";
       document.getElementById("imageLineBreakWrap").style.display = isImageMode ? "flex" : "none";
       document.getElementById("imageRepeatWrap").style.display = isImageMode ? "flex" : "none";
-      document.getElementById("imageAlignWrap").style.display = lineBreakActive ? "grid" : "none";
+        document.getElementById("imageAlignWrap").style.display = "none";
       document.querySelector("#rainAxisWrap .control-head span:first-child").textContent =
         mode === "barrage" ? "弹幕竖轴中心" : "雨落横轴中心";
 
@@ -3260,7 +3386,7 @@
       if (newMode) {
         for (const id of ["strictInputCountWrap", "strictInputOrderWrap", "minSizeWrap", "maxSizeWrap", "countWrap"]) showControl(id, false);
         for (const id of ["pointIndex", "pointRadius", "pointCount"]) showControl(id+"Wrap", mode === "stones" || mode === "scatter");
-        for (const id of ["faultScope", "faultCount", "faultShift"]) showControl(id+"Wrap", mode === "fracture");
+        for (const id of ["faultScope", "faultCount", "faultShift", "faultSizeRandom", "faultBlur"]) showControl(id+"Wrap", mode === "fracture");
         for (const id of ["zipStart", "zipOpen"]) showControl(id+"Wrap", mode === "zipper");
         showControl("scatterPowerWrap", mode === "scatter");
         if (mode === "zipper") {
@@ -3283,6 +3409,7 @@
       if (mode === "imageFill") drawImageFillMode(chars);
       if (mode === "circle" && controls.circleStyle.value === "rings") drawCircleRings(rng, chars);
       if (mode === "circle" && controls.circleStyle.value === "radial") drawCircleRadial(rng);
+      if(placeBlock) placeComposition(vertical,transparent);
       applyGlitchEffect(rng);
       applyReflection(rng, transparent);
       renderGuides = true;
