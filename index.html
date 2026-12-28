@@ -500,8 +500,27 @@
             <option value="image">6. 图片轮廓框字</option>
             <option value="imageFill">7. 图片填充字</option>
             <option value="circle">8. 文字环形排版</option>
+            <option value="wave">9. 波浪文字</option>
           </select>
         </label>
+        <div id="waveSettings" hidden>
+          <p class="field-hint">每次换行开始一条新波浪。频次控制一行起伏几次，幅度控制波峰高度。</p>
+          <label><span class="control-head"><span>波浪频次</span><span class="value" id="waveCyclesValue"></span></span>
+            <input id="waveCycles" type="range" min="0.25" max="4" step="0.25" value="1" />
+          </label>
+          <label><span class="control-head"><span>波浪幅度</span><span class="value" id="waveAmpValue"></span></span>
+            <input id="waveAmp" type="range" min="0" max="25" step="1" value="9" />
+          </label>
+          <label><span class="control-head"><span>整体倾斜角度</span><span class="value" id="waveAngleValue"></span></span>
+            <input id="waveAngle" type="range" min="-90" max="90" step="1" value="15" />
+          </label>
+          <label><span class="control-head"><span>文字大小</span><span class="value" id="waveSizeValue"></span></span>
+            <input id="waveSize" type="range" min="12" max="160" step="1" value="64" />
+          </label>
+          <label><span class="control-head"><span>行距</span><span class="value" id="waveGapValue"></span></span>
+            <input id="waveGap" type="range" min="1" max="5" step="0.1" value="2" />
+          </label>
+        </div>
         <label id="circleStyleWrap">
           环形形式
           <select id="circleStyle">
@@ -890,6 +909,7 @@
     const ctx = canvas.getContext("2d");
     const controls = {};
     const ids = [
+      "waveCycles", "waveAmp", "waveAngle", "waveSize", "waveGap",
       "textInput", "mode", "bgColor", "fontColor", "fontFamily", "fontUpload", "count",
       "minSize", "maxSize", "rotation", "blur", "spread", "padding", "axisBox", "axisBoxChance", "axisLine", "axisLineColor",
       "tearLetterSpacing", "tearLineSpacing", "tearBlurRadius", "depthXRotation", "depthYRotation", "depthZRotation",
@@ -1045,6 +1065,11 @@
     }
 
     const valueLabels = {
+      waveCycles: " 周期",
+      waveAmp: "%",
+      waveAngle: "°",
+      waveSize: " px",
+      waveGap: " 倍字号",
       count: "",
       minSize: "px",
       maxSize: "px",
@@ -2775,6 +2800,57 @@
       return { rings, placed: index };
     }
 
+    function drawWave() {
+      const size = num("waveSize") * outputScale;
+      const amplitude = num("waveAmp") / 100;
+      const frequency = 2 * Math.PI * num("waveCycles");
+      const rotation = num("waveAngle") * Math.PI / 180;
+      const cos = Math.cos(rotation), sin = Math.sin(rotation);
+      // 按曲线长度分配字符，让斜坡上的字距与波峰处接近。
+      const samples = 512;
+      const lengths = [0];
+      const heightAt = t => amplitude * Math.sin(t * frequency);
+      for (let i = 1; i <= samples; i++) {
+        lengths.push(lengths[i - 1] + Math.hypot(1 / samples, heightAt(i / samples) - heightAt((i - 1) / samples)));
+      }
+      ctx.font = `${activeFontWeight()} ${size}px ${fontStack()}`;
+      const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+      const lines = controls.textInput.value.split("\n").map(row => {
+        const chars = Array.from(segmenter.segment(row), part => part.segment);
+        const widths = chars.map(char => ctx.measureText(char).width);
+        return { chars, widths, length: widths.reduce((sum, w) => sum + w, 0) };
+      });
+      const longest = lines.reduce((max, line) => Math.max(max, line.length), 0);
+      if (!longest) return;
+      const span = longest / lengths[samples];
+      const slope = amplitude * frequency;
+      const rowSpacing = size * num("waveGap") * Math.hypot(1, slope);
+      const items = [];
+      let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+      lines.forEach(({ chars, widths, length }, row) => {
+        let distance = (longest - length) / 2;
+        let i = 1;
+        chars.forEach((char, j) => {
+          const target = (distance + widths[j] / 2) / span;
+          distance += widths[j];
+          while (i < samples && lengths[i] < target) i++;
+          const t = (i - 1 + (target - lengths[i - 1]) / (lengths[i] - lengths[i - 1])) / samples;
+          const x = span * t, y = span * heightAt(t) + row * rowSpacing;
+          const px = x * cos - y * sin, py = x * sin + y * cos;
+          const angle = rotation + Math.atan(slope * Math.cos(frequency * t));
+          const radius = Math.hypot(widths[j], size * 1.25) / 2;
+          left = Math.min(left, px - radius); right = Math.max(right, px + radius);
+          top = Math.min(top, py - radius); bottom = Math.max(bottom, py + radius);
+          items.push({char, px, py, angle, row});
+        });
+      });
+      const fit = Math.min(1, canvas.width * .94 / (right - left), canvas.height * .94 / (bottom - top));
+      for (const {char, px, py, angle, row} of items) {
+        drawText(char, canvas.width / 2 + (px - (left + right) / 2) * fit,
+          canvas.height / 2 + (py - (top + bottom) / 2) * fit, size * fit, angle, 1, 0, row);
+      }
+    }
+
     function drawCircleRings(rng, chars) {
       if (!chars.length) return;
       const randomAmount = num("circleSizeRandom") / 100;
@@ -2971,6 +3047,12 @@
       showControl("reflectionBlurWrap", controls.reflection.checked);
       showControl("reflectionWavesWrap", controls.reflection.checked);
 
+      const wave = mode === "wave";
+      document.getElementById("waveSettings").hidden = !wave;
+      if (wave) {
+        for (const id of ["strictInputCountWrap", "strictInputOrderWrap", "minSizeWrap", "maxSizeWrap", "countWrap", "seedWrap", "randomize"]) showControl(id, false);
+        drawWave();
+      }
       if (mode === "axis") drawAxisMode(rng, chars);
       if (mode === "rain") drawRainMode(rng, chars);
       if (mode === "barrage") drawBarrageMode(rng, chars);
