@@ -521,7 +521,8 @@
           <label id="faultBlurWrap"><span class="control-head"><span>随机模糊上限</span><span class="value" id="faultBlurValue"></span></span><input type="range" id="faultBlur" min="0" max="20" step=".5" value="0"></label>
           <label id="layoutSizeWrap"><span class="control-head"><span>文字大小</span><span class="value" id="layoutSizeValue"></span></span><input id="layoutSize" type="range" min="14" max="140" value="60" /></label>
           <label id="pointCountWrap"><span class="control-head"><span>位置数量</span><span class="value" id="pointCountValue"></span></span><input id="pointCount" type="range" min="1" max="8" value="2" /></label>
-          <label id="pointRadiusWrap"><span class="control-head"><span>影响范围</span><span class="value" id="pointRadiusValue"></span></span><input id="pointRadius" type="range" min="5" max="45" value="18" /></label>
+          <label id="pointRadiusWrap"><span class="control-head"><span>影响范围</span><span class="value" id="pointRadiusValue"></span></span><input id="pointRadius" type="range" min="0" max="45" value="18" /></label>
+          <label id="scatterBlurWrap"><span class="control-head"><span>范围内随机模糊上限</span><span class="value" id="scatterBlurValue"></span></span><input id="scatterBlur" type="range" min="0" max="20" step="0.5" value="5" /></label>
           <label id="scatterPowerWrap"><span class="control-head"><span>飞散距离</span><span class="value" id="scatterPowerValue"></span></span><input id="scatterPower" type="range" min="0" max="30" value="10" /></label>
           <label id="faultCountWrap"><span class="control-head"><span>断层数量</span><span class="value" id="faultCountValue"></span></span><input id="faultCount" type="range" min="1" max="6" value="2" /></label>
           <label id="faultShiftWrap"><span class="control-head"><span>断层错开距离</span><span class="value" id="faultShiftValue"></span></span><input id="faultShift" type="range" min="0" max="50" value="16" /></label>
@@ -942,6 +943,7 @@
     const ctx = canvas.getContext("2d");
     const controls = {};
     const ids = [
+      "scatterBlur",
       "textAlignMode", "faultSizeRandom", "faultBlur",
       "layoutSize", "pointCount", "pointRadius", "scatterPower", "faultCount", "faultShift", "zipStart", "zipOpen", "faultScope", "stonePoints", "scatterPoints",
       "waveCycles", "waveAmp", "waveAngle", "waveSize", "waveGap", "waveOffset",
@@ -1100,6 +1102,7 @@
     }
 
     const valueLabels = {
+      scatterBlur: " px",
       faultSizeRandom: "%", faultBlur: " px",
       layoutSize: " px",
       pointCount: " 个",
@@ -1298,6 +1301,7 @@
       controls.waveOffset.value = controls.waveOffset.defaultValue;
       controls.textAlignMode.value = "auto";
       controls.faultBlur.value = controls.faultSizeRandom.value = "0";
+      controls.scatterBlur.value = "0";
       Object.entries(preset.controls).forEach(([id, value]) => {
         if (id === "fontFamily") return;
         const control = controls[id];
@@ -3040,6 +3044,7 @@
       const points = ["stones","scatter"].includes(mode) ? arrangementPoints(mode,bounds) : [];
       const radius = Math.min(canvas.width,canvas.height) * num("pointRadius") / 100;
       const force = Math.min(canvas.width,canvas.height) * num("scatterPower") / 100;
+      const blurRng = mulberry32(num("seed") + 8327);
       const items = [];
       rows.forEach((chars,row) => {
         const line = chars.map((char,index) => {
@@ -3047,7 +3052,9 @@
             (canvas.width-chars.length*advance)/2)+(index+.5)*advance;
           const baseY = canvas.height/2 + (row - (rows.length-1)/2)*rowHeight;
           let x=baseX, y=baseY, angle=0;
+          let influence = 0;
           for (const p of points) {
+            if (radius === 0) break;
             const dx=baseX-p.x, dy=baseY-p.y;
             if (mode === "stones") {
               const bump=(dy<0?-1:1)*Math.max(0,radius-Math.abs(dy))*Math.exp(-2*dx*dx/(radius*radius));
@@ -3056,6 +3063,7 @@
               }
             } else {
               const weight=Math.max(0,1-Math.hypot(dx,dy)/radius);
+              influence=Math.max(influence,weight);
               const direction=Math.atan2(dy,dx)+(rng()-.5)*Math.PI*1.5;
               const travel=weight*force*(.45+.55*rng());
               x+=travel*Math.cos(direction); y+=travel*Math.sin(direction);
@@ -3071,7 +3079,8 @@
             y+=sign*height*progress*progress;
             angle=Math.atan(sign*2*height*progress/(Math.max(1,chars.length-1)*advance*(1-start)));
           }
-          return {char,x,y,angle,row};
+          const blur = influence * blurRng() * num("scatterBlur") * outputScale;
+          return {char,x,y,angle,row,blur};
         });
         for (const glyph of line) items.push(glyph);
         if (zipper && controls.axisLine.checked && line.length>1) {
@@ -3087,7 +3096,7 @@
       for(const item of items) {
         if(zipper && controls.axisBox.checked && item.char.trim() && rng()*100<num("axisBoxChance"))
           drawBoxedText(item.char,item.x,item.y,size,item.angle,1,item.row);
-        else drawText(item.char,item.x,item.y,size,item.angle,1,0,item.row);
+        else drawText(item.char,item.x,item.y,size,item.angle,1,item.blur,item.row);
       }
     }
 
@@ -3389,6 +3398,7 @@
         for (const id of ["faultScope", "faultCount", "faultShift", "faultSizeRandom", "faultBlur"]) showControl(id+"Wrap", mode === "fracture");
         for (const id of ["zipStart", "zipOpen"]) showControl(id+"Wrap", mode === "zipper");
         showControl("scatterPowerWrap", mode === "scatter");
+        showControl("scatterBlurWrap", mode === "scatter");
         if (mode === "zipper") {
           showControl("axisBoxWrap", true); showControl("axisBoxChanceWrap", controls.axisBox.checked);
           showControl("axisLineWrap", true); showControl("axisLineColorWrap", controls.axisLine.checked);
