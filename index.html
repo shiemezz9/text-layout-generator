@@ -520,6 +520,10 @@
           <label><span class="control-head"><span>行距</span><span class="value" id="waveGapValue"></span></span>
             <input id="waveGap" type="range" min="1" max="5" step="0.1" value="2" />
           </label>
+          <label><span class="control-head"><span>逐行错开起点</span><span class="value" id="waveOffsetValue"></span></span>
+            <input id="waveOffset" type="range" min="-50" max="50" step="1" value="0" />
+            <span class="field-hint">以一个波长为单位。负值逐行向左，正值逐行向右，0 保持原位。</span>
+          </label>
         </div>
         <label id="circleStyleWrap">
           环形形式
@@ -909,7 +913,7 @@
     const ctx = canvas.getContext("2d");
     const controls = {};
     const ids = [
-      "waveCycles", "waveAmp", "waveAngle", "waveSize", "waveGap",
+      "waveCycles", "waveAmp", "waveAngle", "waveSize", "waveGap", "waveOffset",
       "textInput", "mode", "bgColor", "fontColor", "fontFamily", "fontUpload", "count",
       "minSize", "maxSize", "rotation", "blur", "spread", "padding", "axisBox", "axisBoxChance", "axisLine", "axisLineColor",
       "tearLetterSpacing", "tearLineSpacing", "tearBlurRadius", "depthXRotation", "depthYRotation", "depthZRotation",
@@ -1070,6 +1074,7 @@
       waveAngle: "°",
       waveSize: " px",
       waveGap: " 倍字号",
+      waveOffset: "% 波长",
       count: "",
       minSize: "px",
       maxSize: "px",
@@ -1250,6 +1255,7 @@
       const preset = await presetRequest("readonly", "get", name);
       clearUploadedFont();
       clearUploadedImage();
+      controls.waveOffset.value = controls.waveOffset.defaultValue;
       Object.entries(preset.controls).forEach(([id, value]) => {
         if (id === "fontFamily") return;
         const control = controls[id];
@@ -2808,11 +2814,15 @@
       const cos = Math.cos(rotation), sin = Math.sin(rotation);
       // 按曲线长度分配字符，让斜坡上的字距与波峰处接近。
       const samples = 512;
-      const lengths = [0];
       const heightAt = t => amplitude * Math.sin(t * frequency);
-      for (let i = 1; i <= samples; i++) {
-        lengths.push(lengths[i - 1] + Math.hypot(1 / samples, heightAt(i / samples) - heightAt((i - 1) / samples)));
+      function measureWave(start) {
+        const lengths = [0];
+        for (let i = 1; i <= samples; i++) {
+          lengths.push(lengths[i - 1] + Math.hypot(1 / samples, heightAt(start + i / samples) - heightAt(start + (i - 1) / samples)));
+        }
+        return lengths;
       }
+      const baseLengths = measureWave(0);
       ctx.font = `${activeFontWeight()} ${size}px ${fontStack()}`;
       const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
       const lines = controls.textInput.value.split("\n").map(row => {
@@ -2822,19 +2832,23 @@
       });
       const longest = lines.reduce((max, line) => Math.max(max, line.length), 0);
       if (!longest) return;
-      const span = longest / lengths[samples];
+      const span = longest / baseLengths[samples];
       const slope = amplitude * frequency;
       const rowSpacing = size * num("waveGap") * Math.hypot(1, slope);
       const items = [];
       let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
       lines.forEach(({ chars, widths, length }, row) => {
+        if (!chars.length) return;
+        const start = row * num("waveOffset") / (100 * num("waveCycles"));
+        const lengths = start === 0 ? baseLengths : measureWave(start);
+        const rowSpan = longest / lengths[samples];
         let distance = (longest - length) / 2;
         let i = 1;
         chars.forEach((char, j) => {
-          const target = (distance + widths[j] / 2) / span;
+          const target = (distance + widths[j] / 2) / rowSpan;
           distance += widths[j];
           while (i < samples && lengths[i] < target) i++;
-          const t = (i - 1 + (target - lengths[i - 1]) / (lengths[i] - lengths[i - 1])) / samples;
+          const t = start + (i - 1 + (target - lengths[i - 1]) / (lengths[i] - lengths[i - 1])) / samples;
           const x = span * t, y = span * heightAt(t) + row * rowSpacing;
           const px = x * cos - y * sin, py = x * sin + y * cos;
           const angle = rotation + Math.atan(slope * Math.cos(frequency * t));
