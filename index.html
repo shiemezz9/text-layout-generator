@@ -501,8 +501,26 @@
             <option value="imageFill">7. 图片填充字</option>
             <option value="circle">8. 文字环形排版</option>
             <option value="wave">9. 波浪文字</option>
+            <option value="stones">10. 文字绕石</option>
+            <option value="fracture">11. 断层文字</option>
+            <option value="scatter">12. 随机飞散</option>
+            <option value="zipper">13. 拉链文字</option>
           </select>
         </label>
+        <div id="arrangementSettings" hidden>
+          <label id="layoutSizeWrap"><span class="control-head"><span>文字大小</span><span class="value" id="layoutSizeValue"></span></span><input id="layoutSize" type="range" min="14" max="140" value="60" /></label>
+          <label id="pointCountWrap"><span class="control-head"><span>位置数量</span><span class="value" id="pointCountValue"></span></span><input id="pointCount" type="range" min="1" max="8" value="2" /></label>
+          <label id="pointRadiusWrap"><span class="control-head"><span>影响范围</span><span class="value" id="pointRadiusValue"></span></span><input id="pointRadius" type="range" min="5" max="45" value="18" /></label>
+          <label id="scatterPowerWrap"><span class="control-head"><span>飞散距离</span><span class="value" id="scatterPowerValue"></span></span><input id="scatterPower" type="range" min="0" max="30" value="10" /></label>
+          <label id="faultCountWrap"><span class="control-head"><span>断层数量</span><span class="value" id="faultCountValue"></span></span><input id="faultCount" type="range" min="1" max="6" value="2" /></label>
+          <label id="faultShiftWrap"><span class="control-head"><span>断层错开距离</span><span class="value" id="faultShiftValue"></span></span><input id="faultShift" type="range" min="0" max="50" value="16" /></label>
+          <label id="zipStartWrap"><span class="control-head"><span>开始分开的位置</span><span class="value" id="zipStartValue"></span></span><input id="zipStart" type="range" min="0" max="90" value="35" /></label>
+          <label id="zipOpenWrap"><span class="control-head"><span>拉链张开程度</span><span class="value" id="zipOpenValue"></span></span><input id="zipOpen" type="range" min="0" max="80" value="35" /></label>
+          <label id="faultScopeWrap">断裂对象<select id="faultScope"><option value="paragraph">整段文字</option><option value="glyph">每个字单独断裂</option></select></label>
+          <label id="pointIndexWrap">编辑哪个位置<select id="pointIndex"></select><span class="field-hint">点击或拖动画布，移动所选位置。点击「随机生成」重新分布所有位置。</span></label>
+          <input type="hidden" id="stonePoints" value="[]" />
+          <input type="hidden" id="scatterPoints" value="[]" />
+        </div>
         <div id="waveSettings" hidden>
           <p class="field-hint">每次换行开始一条新波浪。频次控制一行起伏几次，幅度控制波峰高度。</p>
           <label><span class="control-head"><span>波浪频次</span><span class="value" id="waveCyclesValue"></span></span>
@@ -913,6 +931,7 @@
     const ctx = canvas.getContext("2d");
     const controls = {};
     const ids = [
+      "layoutSize", "pointCount", "pointRadius", "scatterPower", "faultCount", "faultShift", "zipStart", "zipOpen", "faultScope", "stonePoints", "scatterPoints",
       "waveCycles", "waveAmp", "waveAngle", "waveSize", "waveGap", "waveOffset",
       "textInput", "mode", "bgColor", "fontColor", "fontFamily", "fontUpload", "count",
       "minSize", "maxSize", "rotation", "blur", "spread", "padding", "axisBox", "axisBoxChance", "axisLine", "axisLineColor",
@@ -1069,6 +1088,14 @@
     }
 
     const valueLabels = {
+      layoutSize: " px",
+      pointCount: " 个",
+      pointRadius: "%",
+      scatterPower: "%",
+      faultCount: " 处",
+      faultShift: " px",
+      zipStart: "%",
+      zipOpen: "%",
       waveCycles: " 周期",
       waveAmp: "%",
       waveAngle: "°",
@@ -1626,7 +1653,7 @@
     function buildHtmlCode() {
       const width = canvas.width;
       const height = canvas.height;
-      if (controls.reflection.checked || controls.mode.value === "tearBlur") {
+      if (controls.reflection.checked || ["tearBlur", "fracture"].includes(controls.mode.value)) {
         return `<div class="text-layout-export" style="width: ${width}px; height: ${height}px;"><img src="${canvas.toDataURL("image/png")}" alt="文字排版效果" style="display: block; width: 100%; height: 100%;" /></div>`;
       }
       const font = fontStack();
@@ -2806,6 +2833,170 @@
       return { rings, placed: index };
     }
 
+    const pointIndex = document.getElementById("pointIndex");
+    function pointStore(mode) {
+      return mode === "stones" ? controls.stonePoints : controls.scatterPoints;
+    }
+
+    function arrangementPoints(mode, bounds) {
+      const count = num("pointCount");
+      if (pointIndex.options.length !== count) {
+        const oldIndex = Number(pointIndex.value);
+        pointIndex.replaceChildren(...Array.from({length: count}, (_, i) => new Option("位置 " + (i + 1), i)));
+        pointIndex.value = String(Math.min(oldIndex, count - 1));
+      }
+      const saved = JSON.parse(pointStore(mode).value);
+      const random = mulberry32(num("seed"));
+      return Array.from({length: count}, (_, i) => {
+        const x = bounds.x + bounds.w * (.1 + .8 * random());
+        const y = bounds.y + bounds.h * (.1 + .8 * random());
+        return saved[i] ? {x: saved[i].x * canvas.width, y: saved[i].y * canvas.height} : {x, y};
+      });
+    }
+
+    function movePoint(event) {
+      const mode = controls.mode.value;
+      if (mode !== "stones" && mode !== "scatter") return;
+      const rect = canvas.getBoundingClientRect();
+      const scale = Math.min(rect.width / canvas.width, rect.height / canvas.height);
+      const w = canvas.width * scale, h = canvas.height * scale;
+      const x = (event.clientX - rect.left - (rect.width - w) / 2) / w;
+      const y = (event.clientY - rect.top - (rect.height - h) / 2) / h;
+      const store = pointStore(mode);
+      const points = JSON.parse(store.value);
+      points[Number(pointIndex.value)] = {x: clamp(x,0,1), y: clamp(y,0,1)};
+      store.value = JSON.stringify(points);
+      queueDraw();
+    }
+    canvas.addEventListener("pointerdown", event => {
+      if (!["stones", "scatter"].includes(controls.mode.value)) return;
+      canvas.setPointerCapture(event.pointerId);
+      movePoint(event);
+    });
+    canvas.addEventListener("pointermove", event => {
+      if (canvas.hasPointerCapture(event.pointerId)) movePoint(event);
+    });
+    document.getElementById("randomize").addEventListener("click", () => {
+      if (["stones","scatter"].includes(controls.mode.value)) pointStore(controls.mode.value).value = "[]";
+    });
+
+    // 每次从同一张透明图取两侧的笔画，再沿切线向相反方向移动。
+    function splitInk(layer, scratch, x, y, angle, shift) {
+      const width = layer.width, height = layer.height;
+      const reach = 3 * Math.hypot(width, height);
+      const dx = Math.cos(angle), dy = Math.sin(angle);
+      const src = scratch.getContext("2d"), dst = layer.getContext("2d");
+      src.clearRect(0,0,width,height);
+      src.drawImage(layer,0,0);
+      dst.clearRect(0,0,width,height);
+      for (const side of [-1, 1]) {
+        dst.save();
+        dst.translate(side * shift * dx, side * shift * dy);
+        dst.beginPath();
+        dst.moveTo(x-reach*dx, y-reach*dy);
+        dst.lineTo(x+reach*dx, y+reach*dy);
+        dst.lineTo(x+reach*dx-side*reach*dy, y+reach*dy+side*reach*dx);
+        dst.lineTo(x-reach*dx-side*reach*dy, y-reach*dy+side*reach*dx);
+        dst.closePath(); dst.clip();
+        dst.drawImage(scratch,0,0);
+        dst.restore();
+      }
+    }
+
+    function drawFracture(items, size, bounds, rng) {
+      if (!items.length) return;
+      const individual = controls.faultScope.value === "glyph";
+      const count = num("faultCount");
+      const shift = Math.min(num("faultShift") * outputScale, size * (individual ? .22 : .8)) / 2;
+      const side = Math.ceil(size * 2 + count * shift * 2);
+      const layer = document.createElement("canvas"), scratch = document.createElement("canvas");
+      scratch.width = layer.width = individual ? side : canvas.width;
+      scratch.height = layer.height = individual ? side : canvas.height;
+      const ink = layer.getContext("2d");
+      ink.font = `${activeFontWeight()} ${size}px ${fontStack()}`;
+      ink.textBaseline = "middle"; ink.textAlign = "center";
+      for (const item of items) {
+        ink.fillStyle = textColor(item.row);
+        if (individual) ink.clearRect(0,0,side,side);
+        ink.fillText(item.char, individual ? side/2 : item.x, individual ? side/2 : item.y);
+        if (individual) {
+          for (let k=0; k<count; k++) splitInk(layer,scratch,side/2 + (rng()-.5)*size*.46,
+            side/2 + (rng()-.5)*size*.46,rng()*Math.PI,shift);
+          ctx.drawImage(layer,item.x-side/2,item.y-side/2);
+        }
+      }
+      if (!individual) {
+        for (let k=0; k<count; k++) {
+          const x = bounds.x + bounds.w * (k + .15 + rng()*.7)/count;
+          const y = bounds.y + bounds.h * (.2 + rng()*.6);
+          splitInk(layer,scratch,x,y,(.18+.64*rng())*Math.PI,shift);
+        }
+        ctx.drawImage(layer,0,0);
+      }
+    }
+
+    function drawArrangement(mode, rng) {
+      const segmenter = new Intl.Segmenter(undefined, {granularity:"grapheme"});
+      const rows = controls.textInput.value.split("\n").map(row => Array.from(segmenter.segment(row), s => s.segment));
+      const longest = rows.reduce((max,row)=>Math.max(max,row.length),0);
+      if (!longest) return;
+      const zipper = mode === "zipper";
+      const size = Math.min(num("layoutSize") * outputScale, canvas.width * .82 / ((zipper ? 1.55 : 1.12)*longest),
+        canvas.height * (zipper ? .64 : .72) / (rows.length * 1.6));
+      const advance = size * (zipper ? 1.55 : 1.12);
+      const rowHeight = zipper ? canvas.height * .8 / rows.length : size * 1.6;
+      const bounds = {w:longest*advance,h:(rows.length-1)*rowHeight+size};
+      bounds.x = (canvas.width-bounds.w)/2; bounds.y = (canvas.height-bounds.h)/2;
+      const points = ["stones","scatter"].includes(mode) ? arrangementPoints(mode,bounds) : [];
+      const radius = Math.min(canvas.width,canvas.height) * num("pointRadius") / 100;
+      const force = Math.min(canvas.width,canvas.height) * num("scatterPower") / 100;
+      const items = [];
+      rows.forEach((chars,row) => {
+        const line = chars.map((char,index) => {
+          const baseX = canvas.width/2 + (index - (chars.length-1)/2)*advance;
+          const baseY = canvas.height/2 + (row - (rows.length-1)/2)*rowHeight;
+          let x=baseX, y=baseY, angle=0;
+          for (const p of points) {
+            const dx=baseX-p.x, dy=baseY-p.y;
+            if (mode === "stones") {
+              const bump=(dy<0?-1:1)*Math.max(0,radius-Math.abs(dy))*Math.exp(-2*dx*dx/(radius*radius));
+              y+=bump; angle-=4*dx*bump/(radius*radius);
+            } else {
+              const weight=Math.max(0,1-Math.hypot(dx,dy)/radius);
+              const direction=Math.atan2(dy,dx)+(rng()-.5)*Math.PI*1.5;
+              const travel=weight*force*(.45+.55*rng());
+              x+=travel*Math.cos(direction); y+=travel*Math.sin(direction);
+              angle+=(rng()-.5)*2*weight*force/radius;
+            }
+          }
+          if (mode==="stones") angle=Math.atan(angle);
+          if (zipper) {
+            const start=num("zipStart")/100;
+            const progress=Math.max(0,index/Math.max(1,chars.length-1)-start)/(1-start);
+            const height=Math.min(rowHeight*.43,advance*chars.length*.35)*num("zipOpen")/80;
+            const sign=index%2?1:-1;
+            y+=sign*height*progress*progress;
+            angle=Math.atan(sign*2*height*progress/(Math.max(1,chars.length-1)*advance*(1-start)));
+          }
+          return {char,x,y,angle,row};
+        });
+        for (const glyph of line) items.push(glyph);
+        if (zipper && controls.axisLine.checked && line.length>1) {
+          ctx.save(); ctx.strokeStyle=controls.axisLineColor.value; ctx.lineWidth=2*outputScale;
+          ctx.globalAlpha=.82; ctx.beginPath(); ctx.moveTo(line[0].x,line[0].y);
+          for (const item of line.slice(1)) ctx.lineTo(item.x,item.y);
+          ctx.stroke(); ctx.restore();
+          if(outputScale===1) htmlLines.push({points:line,color:controls.axisLineColor.value,alpha:.82,width:2});
+        }
+      });
+      if (mode==="fracture") {drawFracture(items,size,bounds,rng); return;}
+      for(const item of items) {
+        if(zipper && controls.axisBox.checked && item.char.trim() && rng()*100<num("axisBoxChance"))
+          drawBoxedText(item.char,item.x,item.y,size,item.angle,1,item.row);
+        else drawText(item.char,item.x,item.y,size,item.angle,1,0,item.row);
+      }
+    }
+
     function drawWave() {
       const size = num("waveSize") * outputScale;
       const amplitude = num("waveAmp") / 100;
@@ -3062,6 +3253,22 @@
       showControl("reflectionWavesWrap", controls.reflection.checked);
 
       const wave = mode === "wave";
+      const newMode = ["stones", "scatter", "fracture", "zipper"].includes(mode);
+      canvas.style.touchAction = mode === "stones" || mode === "scatter" ? "none" : "";
+      canvas.style.cursor = mode === "stones" || mode === "scatter" ? "crosshair" : "";
+      document.getElementById("arrangementSettings").hidden = !newMode;
+      if (newMode) {
+        for (const id of ["strictInputCountWrap", "strictInputOrderWrap", "minSizeWrap", "maxSizeWrap", "countWrap"]) showControl(id, false);
+        for (const id of ["pointIndex", "pointRadius", "pointCount"]) showControl(id+"Wrap", mode === "stones" || mode === "scatter");
+        for (const id of ["faultScope", "faultCount", "faultShift"]) showControl(id+"Wrap", mode === "fracture");
+        for (const id of ["zipStart", "zipOpen"]) showControl(id+"Wrap", mode === "zipper");
+        showControl("scatterPowerWrap", mode === "scatter");
+        if (mode === "zipper") {
+          showControl("axisBoxWrap", true); showControl("axisBoxChanceWrap", controls.axisBox.checked);
+          showControl("axisLineWrap", true); showControl("axisLineColorWrap", controls.axisLine.checked);
+        }
+        drawArrangement(mode, rng);
+      }
       document.getElementById("waveSettings").hidden = !wave;
       if (wave) {
         for (const id of ["strictInputCountWrap", "strictInputOrderWrap", "minSizeWrap", "maxSizeWrap", "countWrap", "seedWrap", "randomize"]) showControl(id, false);
