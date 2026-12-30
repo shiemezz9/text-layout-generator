@@ -3456,6 +3456,7 @@
         ctx.fillRect(0,0,canvas.width,canvas.height);
         ctx.restore();
       }
+      applyReflection(rng, transparent);
       if (mode === "barrage") drawBarrageGuide();
       renderGuides = true;
       renderTransparent = false;
