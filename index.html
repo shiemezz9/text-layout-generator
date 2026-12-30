@@ -938,7 +938,16 @@
     </div>
   </dialog>
 
+  <script src="stackblur.min.js"></script>
   <script>
+    const nativeBlur = "filter" in CanvasRenderingContext2D.prototype;
+
+    function blurBitmap(layer, strength) {
+      if (strength <= 0) return;
+      const radius = Math.min(254,layer.width-1,layer.height-1,Math.max(1,Math.round(strength*2)));
+      StackBlur.canvasRGBA(layer,0,0,layer.width,layer.height,radius);
+    }
+
     const canvas = document.getElementById("canvas");
     const ctx = canvas.getContext("2d");
     const controls = {};
@@ -1342,11 +1351,11 @@
       };
     }
 
-    function num(id) {
-      const scalable = new Set([
+    const scalable = new Set([
         "minSize", "maxSize", "blur", "tearLetterSpacing", "tearBlurRadius",
         "padding", "circleSpacing", "circleRingGap", "circleSize", "reflectionBlur"
-      ]);
+    ]);
+    function num(id) {
       const value = Number(controls[id].value);
       return scalable.has(id) ? value * outputScale : value;
     }
@@ -1673,7 +1682,7 @@
     function buildHtmlCode() {
       const width = canvas.width;
       const height = canvas.height;
-      if (controls.reflection.checked || ["tearBlur", "fracture"].includes(controls.mode.value)) {
+      if (barrageGlitch() || controls.reflection.checked || ["tearBlur", "fracture"].includes(controls.mode.value)) {
         return `<div class="text-layout-export" style="width: ${width}px; height: ${height}px;"><img src="${canvas.toDataURL("image/png")}" alt="文字排版效果" style="display: block; width: 100%; height: 100%;" /></div>`;
       }
       const font = fontStack();
@@ -1765,7 +1774,7 @@
     }
 
     async function copyGeneratedHtml() {
-      const rasterExport = controls.reflection.checked || controls.mode.value === "tearBlur";
+      const rasterExport = barrageGlitch() || controls.reflection.checked || ["tearBlur","fracture"].includes(controls.mode.value);
       if (rasterExport) {
         render(controls.transparentExport.checked, false);
       } else {
@@ -2083,7 +2092,7 @@
         strictColumns.forEach((column, c) => {
           const baseSize = randomBetween(rng, minSize, maxSize);
           const blur = Math.pow(rng(), 1.2) * blurMax;
-          const alpha = clamp(1 - blur / Math.max(1, blurMax + 3), 0.12, 1);
+          const alpha = clamp(1 - blur / Math.max(1, blurMax + 3 * outputScale), 0.12, 1);
           const visualIndex = visualIndexes[c] ?? c;
           const x = pad + strictColGap * (visualIndex + 0.5) + randomBetween(rng, -strictColGap * 0.08, strictColGap * 0.08);
           const fittedGap = column.length > 1 ? Math.min(baseSize * randomBetween(rng, 0.95, 1.22), availableHeight / (column.length - 1)) : baseSize;
@@ -2110,7 +2119,7 @@
       for (let c = 0; !strictInputCountActive() && c < columnCount && drawn < count; c++) {
         const size = randomBetween(rng, minSize, maxSize);
         const blur = Math.pow(rng(), 1.2) * blurMax;
-        const alpha = clamp(1 - blur / Math.max(1, blurMax + 3), 0.12, 1);
+        const alpha = clamp(1 - blur / Math.max(1, blurMax + 3 * outputScale), 0.12, 1);
         const visualIndex = visualIndexes[c] ?? c;
         const x = pad + visualIndex * colGap + randomBetween(rng, colGap * 0.15, colGap * 0.85);
         const charGap = size * randomBetween(rng, 0.9, 1.28);
@@ -2160,17 +2169,6 @@
       const availableHeight = Math.max(80, visibleBottom - visibleTop);
       let drawn = 0;
 
-      if (renderGuides) {
-        ctx.save();
-        ctx.strokeStyle = "rgba(255,255,255,0.07)";
-        ctx.setLineDash([10, 16]);
-        ctx.beginPath();
-        ctx.moveTo(centerX, 0);
-        ctx.lineTo(centerX, canvas.height);
-        ctx.stroke();
-        ctx.restore();
-      }
-
       if (strictInputCountActive()) {
         const lines = textLines();
         let rows = [];
@@ -2192,7 +2190,7 @@
         rows.forEach((row, r) => {
           const baseSize = randomBetween(rng, minSize, maxSize);
           const blur = Math.pow(rng(), 1.2) * blurMax;
-          const alpha = clamp(1 - blur / Math.max(1, blurMax + 3), 0.12, 1);
+          const alpha = clamp(1 - blur / Math.max(1, blurMax + 3 * outputScale), 0.12, 1);
           const visualIndex = visualIndexes[r] ?? r;
           const y = visibleTop + rowGap * (visualIndex + 0.5) + randomBetween(rng, -rowGap * 0.08, rowGap * 0.08);
           const fittedGap = row.length > 1 ? Math.min(baseSize * randomBetween(rng, 0.9, 1.18), availableWidth / (row.length - 1)) : baseSize;
@@ -2222,7 +2220,7 @@
       for (let r = 0; !strictInputCountActive() && r < rowCount && drawn < count; r++) {
         const size = randomBetween(rng, minSize, maxSize);
         const blur = Math.pow(rng(), 1.2) * blurMax;
-        const alpha = clamp(1 - blur / Math.max(1, blurMax + 3), 0.12, 1);
+        const alpha = clamp(1 - blur / Math.max(1, blurMax + 3 * outputScale), 0.12, 1);
         const visualIndex = visualIndexes[r] ?? r;
         const y = visibleTop + rowGap * (visualIndex + 0.5) + randomBetween(rng, -rowGap * 0.14, rowGap * 0.14);
         const charGap = size * randomBetween(rng, 0.9, 1.2);
@@ -2245,7 +2243,7 @@
         }
       }
 
-      if (!renderTransparent) {
+      if (!renderTransparent && !barrageGlitch()) {
         const gradient = ctx.createLinearGradient(0, canvas.height * 0.58, 0, canvas.height);
         gradient.addColorStop(0, "rgba(0,0,0,0)");
         gradient.addColorStop(1, "rgba(0,0,0,0.3)");
@@ -2254,14 +2252,31 @@
       }
     }
 
+    function barrageGlitch() {
+      return controls.mode.value === "barrage" && controls.glitch.checked && num("glitchAmount") > 0;
+    }
+
+    function drawBarrageGuide() {
+      if (renderGuides) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(255,255,255,0.07)";
+        ctx.setLineDash([10, 16]);
+        ctx.beginPath();
+        ctx.moveTo(canvas.width * num("rainAxis") / 100, 0);
+        ctx.lineTo(canvas.width * num("rainAxis") / 100, canvas.height);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     function drawTearBlurMode(rng, chars) {
       const lines = sourceLines();
       const minSize = Math.min(num("minSize"), num("maxSize"));
       const maxSize = Math.max(num("minSize"), num("maxSize"));
-      const blurMax = Math.max(1, num("blur"));
+      const blurMax = num("blur");
       const spread = num("spread") / 100;
       const pad = num("padding");
-      const baseSize = clamp((minSize + maxSize) * 0.55, 18, 160);
+      const baseSize = clamp((minSize + maxSize) * 0.55, 18 * outputScale, 160 * outputScale);
       const letterSpacing = num("tearLetterSpacing");
       const lineGap = baseSize * (num("tearLineSpacing") / 100);
       const startY = canvas.height / 2 - ((lines.length - 1) * lineGap) / 2;
@@ -2312,20 +2327,20 @@
         textBounds.push({ x: x0, y: y - baseSize * scale * 0.6, w: measured * scale, h: baseSize * scale * 1.2 });
       });
 
-      const union = textBounds.reduce((box, b) => ({
-        x: Math.min(box.x, b.x),
-        y: Math.min(box.y, b.y),
-        r: Math.max(box.r, b.x + b.w),
-        b: Math.max(box.b, b.y + b.h)
-      }), { x: canvas.width, y: canvas.height, r: 0, b: 0 });
+      if (!blurMax) {
+        ctx.drawImage(baseLayer, 0, 0);
+        return;
+      }
+      // 按文字行选取中心，避免圆形模糊落在行间空白。
       const circles = Math.max(2, Math.round(2 + spread * 7));
       const mask = document.createElement("canvas");
       mask.width = canvas.width;
       mask.height = canvas.height;
       const mctx = mask.getContext("2d");
       for (let i = 0; i < circles; i++) {
-        const cx = randomBetween(rng, union.x, union.r);
-        const cy = randomBetween(rng, union.y, union.b);
+        const row = textBounds[Math.floor(rng() * textBounds.length)];
+        const cx = row.x + row.w * randomBetween(rng, .08, .92);
+        const cy = row.y + row.h * randomBetween(rng, .40, .60);
         const radius = blurRadius * randomBetween(rng, 0.55, 1.25);
         const gradient = mctx.createRadialGradient(cx, cy, radius * 0.1, cx, cy, radius);
         gradient.addColorStop(0, "rgba(0,0,0,1)");
@@ -2347,14 +2362,16 @@
       blurLayer.width = canvas.width;
       blurLayer.height = canvas.height;
       const blctx = blurLayer.getContext("2d");
-      blctx.filter = `blur(${blurMax.toFixed(2)}px)`;
+      if (nativeBlur) blctx.filter = `blur(${blurMax.toFixed(2)}px)`;
       blctx.drawImage(baseLayer, 0, 0);
-      blctx.filter = "none";
+      if (!nativeBlur) blurBitmap(blurLayer,blurMax);
+      else blctx.filter = "none";
       blctx.globalCompositeOperation = "destination-in";
       blctx.drawImage(mask, 0, 0);
 
+      sctx.globalCompositeOperation = "lighter";
+      sctx.drawImage(blurLayer, 0, 0);
       ctx.drawImage(sharpLayer, 0, 0);
-      ctx.drawImage(blurLayer, 0, 0);
     }
 
     function drawDepthFloatMode(rng, chars) {
@@ -2403,7 +2420,7 @@
       ctx.globalCompositeOperation = "source-over";
       const slices = Math.floor(12 + amount * 44);
       for (let i = 0; i < slices; i++) {
-        const h = randomBetween(rng, 1, 10 + amount * 26);
+        const h = randomBetween(rng, 1, 10 + amount * 26) * outputScale;
         const y = rng() * canvas.height;
         const shift = randomBetween(rng, -canvas.width, canvas.width) * amount * 0.07;
         ctx.globalAlpha = randomBetween(rng, 0.28, 0.9);
@@ -2411,9 +2428,9 @@
       }
       ctx.globalAlpha = amount * 0.45;
       ctx.globalCompositeOperation = "screen";
-      ctx.drawImage(copy, amount * 12, 0);
+      ctx.drawImage(copy, amount * 12 * outputScale, 0);
       ctx.globalCompositeOperation = "multiply";
-      ctx.drawImage(copy, -amount * 10, 0);
+      ctx.drawImage(copy, -amount * 10 * outputScale, 0);
       ctx.restore();
     }
 
@@ -2440,14 +2457,23 @@
       const waveAmount = num("reflectionWaves") / 100;
       const waveCount = 3 + waveAmount * 32;
       const maxBlur = num("reflectionBlur");
+      // 不支持画布滤镜时，按深度分段增加模糊，复用上一次处理过的倒影。
+      let appliedBlur = 0;
       for (let y = surface; y < height; y += bandHeight) {
         const stripHeight = Math.min(bandHeight, height - y);
         const progress = (y + stripHeight / 2 - surface) / (height - surface);
         const phase = progress * waveCount * Math.PI * 2;
         const shift = waveAmount * outputScale * (4 + progress * 18) *
           (Math.sin(phase) + Math.sin(phase * 1.7 + 0.8) * 0.35 + randomBetween(rng, -0.16, 0.16));
-        const blur = maxBlur * Math.pow(progress, 1.3);
-        const blurPad = Math.ceil(blur * 3);
+        const blur = maxBlur * (.32 + .68 * Math.sqrt(progress));
+        if (!nativeBlur && maxBlur > 0) {
+          const target = maxBlur * Math.ceil(blur / maxBlur * 6) / 6;
+          if (target > appliedBlur) {
+            blurBitmap(mirrored,Math.sqrt(target * target - appliedBlur * appliedBlur));
+            appliedBlur = target;
+          }
+        }
+        const blurPad = nativeBlur ? Math.ceil(blur * 3) : 0;
         const sourceTop = Math.max(0, y - surface - blurPad);
         const sourceBottom = Math.min(mirrored.height, y - surface + stripHeight + blurPad);
         ctx.save();
@@ -3304,7 +3330,8 @@
       renderTransparent = transparent;
       setCanvasSize();
       updateLabels();
-      clearCanvas(transparent);
+      const separate = barrageGlitch();
+      clearCanvas(transparent || separate);
       htmlItems = [];
       htmlLines = [];
       const rng = mulberry32(num("seed"));
@@ -3358,6 +3385,7 @@
       showControl("tearLetterSpacingWrap", mode === "tearBlur");
       showControl("tearLineSpacingWrap", mode === "tearBlur");
       showControl("tearBlurRadiusWrap", mode === "tearBlur");
+      document.querySelector("#blurWrap .control-head span").textContent = mode === "tearBlur" ? "泪水模糊强度" : "随机模糊";
       showControl("depthXRotationWrap", mode === "depthFloat");
       showControl("depthYRotationWrap", mode === "depthFloat");
       showControl("depthZRotationWrap", mode === "depthFloat");
@@ -3420,8 +3448,15 @@
       if (mode === "circle" && controls.circleStyle.value === "rings") drawCircleRings(rng, chars);
       if (mode === "circle" && controls.circleStyle.value === "radial") drawCircleRadial(rng);
       if(placeBlock) placeComposition(vertical,transparent);
-      applyGlitchEffect(rng);
-      applyReflection(rng, transparent);
+      applyGlitchEffect(separate ? mulberry32(num("seed") + 913) : rng);
+      if (separate && !transparent) {
+        ctx.save();
+        ctx.globalCompositeOperation = "destination-over";
+        ctx.fillStyle = controls.bgColor.value;
+        ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.restore();
+      }
+      if (mode === "barrage") drawBarrageGuide();
       renderGuides = true;
       renderTransparent = false;
     }
