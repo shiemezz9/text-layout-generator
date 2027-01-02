@@ -2143,14 +2143,6 @@
           drawn++;
         }
       }
-
-      if (!renderTransparent) {
-        const gradient = ctx.createLinearGradient(0, canvas.height * 0.58, 0, canvas.height);
-        gradient.addColorStop(0, "rgba(0,0,0,0)");
-        gradient.addColorStop(1, "rgba(0,0,0,0.38)");
-        ctx.fillStyle = gradient;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-      }
     }
 
     function drawBarrageMode(rng, chars) {
@@ -2241,14 +2233,6 @@
           drawText(rainChar(r, i, drawn, rng), x, y, size * depthScale, slightAngle, alpha * fade, blur, paragraphIndex);
           drawn++;
         }
-      }
-
-      if (!renderTransparent && !barrageGlitch()) {
-        const gradient = ctx.createLinearGradient(0, canvas.height * 0.58, 0, canvas.height);
-        gradient.addColorStop(0, "rgba(0,0,0,0)");
-        gradient.addColorStop(1, "rgba(0,0,0,0.3)");
-        ctx.fillStyle = gradient;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
       }
     }
 
